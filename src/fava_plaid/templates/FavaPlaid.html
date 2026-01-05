@@ -1,0 +1,120 @@
+{% extends 'fava/_layout.html' %}
+{% set page_title = 'Plaid' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.css') }}">
+
+<div class="plaid-container">
+  <header class="plaid-header">
+    <h1>Plaid Integration</h1>
+    <p class="subtitle">Sync bank transactions from Plaid to your ledger</p>
+  </header>
+
+  <nav class="plaid-nav">
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='') }}" class="active">Dashboard</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}">Sync</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='accounts') }}">Accounts</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}">Review</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='settings') }}">Settings</a>
+  </nav>
+
+  <div class="dashboard-grid">
+    <!-- Status Card -->
+    <div class="card status-card">
+      <h2>Status</h2>
+      <div class="status-items">
+        <div class="status-item">
+          <span class="label">Credentials</span>
+          <span class="value {{ 'ok' if is_configured else 'error' }}">
+            {{ 'Configured' if is_configured else 'Not configured' }}
+          </span>
+        </div>
+        <div class="status-item">
+          <span class="label">Institutions</span>
+          <span class="value">{{ institutions|length }}</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Last Sync</span>
+          <span class="value">{{ last_sync or 'Never' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Sync Card -->
+    <div class="card sync-card">
+      <h2>Quick Sync</h2>
+      {% if institutions %}
+      <div class="sync-buttons">
+        {% for name, inst in institutions.items() %}
+        <button class="btn btn-primary sync-btn" data-institution="{{ name }}">
+          Sync {{ inst.display_name or name }}
+        </button>
+        {% endfor %}
+        <button class="btn btn-secondary sync-all-btn">
+          Sync All
+        </button>
+      </div>
+      {% else %}
+      <p class="empty-message">No institutions configured. <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Connect one</a>.</p>
+      {% endif %}
+      <div id="sync-status" class="sync-status"></div>
+    </div>
+
+    <!-- Institutions Card -->
+    <div class="card institutions-card">
+      <h2>Institutions</h2>
+      {% if institutions %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Accounts</th>
+            <th>Token</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for name, inst in institutions.items() %}
+          <tr>
+            <td>{{ inst.display_name or name }}</td>
+            <td>{{ inst.accounts|length }} mapped</td>
+            <td class="{{ 'ok' if inst.get_access_token() else 'error' }}">
+              {{ 'Set' if inst.get_access_token() else 'Missing' }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-message">No institutions configured.</p>
+      {% endif %}
+    </div>
+
+    <!-- Pending Review Card -->
+    <div class="card review-card">
+      <h2>Pending Review</h2>
+      {% if staged_files %}
+      <ul class="file-list">
+        {% for file in staged_files[:5] %}
+        <li>
+          <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}?file={{ file.name }}">
+            {{ file.name }}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if staged_files|length > 5 %}
+      <p><a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}">View all {{ staged_files|length }} files</a></p>
+      {% endif %}
+      {% else %}
+      <p class="empty-message">No files pending review.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.js') }}"></script>
+<script>
+  initDashboard();
+</script>
+{% endblock %}

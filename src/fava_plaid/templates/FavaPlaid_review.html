@@ -1,0 +1,134 @@
+{% extends 'fava/_layout.html' %}
+{% set page_title = 'Plaid - Review' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.css') }}">
+
+<div class="plaid-container">
+  <header class="plaid-header">
+    <h1>Review Transactions</h1>
+    <p class="subtitle">Review staged transactions and duplicates</p>
+  </header>
+
+  <nav class="plaid-nav">
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='') }}">Dashboard</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}">Sync</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='accounts') }}">Accounts</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}" class="active">Review</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='settings') }}">Settings</a>
+  </nav>
+
+  <div class="review-page">
+    <!-- File Selector -->
+    <div class="card file-selector-card">
+      <h2>Staged Files</h2>
+      {% if staged_files or duplicate_files %}
+      <div class="file-tabs">
+        <button class="tab-btn active" data-tab="staged">
+          New Transactions ({{ staged_files|length }})
+        </button>
+        <button class="tab-btn" data-tab="duplicates">
+          Duplicates ({{ duplicate_files|length }})
+        </button>
+      </div>
+
+      <div class="tab-content" id="tab-staged">
+        {% if staged_files %}
+        <ul class="file-list selectable">
+          {% for file in staged_files %}
+          <li class="{{ 'selected' if file.name == selected_file else '' }}">
+            <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}?file={{ file.name }}">
+              {{ file.name }}
+            </a>
+            <span class="file-size">{{ file.stat().st_size // 1024 }}KB</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty-message">No staged transaction files.</p>
+        {% endif %}
+      </div>
+
+      <div class="tab-content" id="tab-duplicates" style="display: none;">
+        {% if duplicate_files %}
+        <ul class="file-list selectable">
+          {% for file in duplicate_files %}
+          <li class="{{ 'selected' if file.name == selected_file else '' }}">
+            <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}?file={{ file.name }}&type=duplicate">
+              {{ file.name }}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty-message">No duplicate review files.</p>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="empty-message">No files to review. <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}">Run a sync</a> first.</p>
+      {% endif %}
+    </div>
+
+    <!-- File Content -->
+    {% if selected_content %}
+    <div class="card file-content-card">
+      <div class="file-header">
+        <h2>{{ selected_file }}</h2>
+        <div class="file-actions">
+          {% if file_type == 'staged' %}
+          <button class="btn btn-secondary" onclick="copyFileContent()">Copy All</button>
+          <button class="btn btn-primary" onclick="promoteFile('{{ selected_file }}')">Promote to Ledger</button>
+          {% endif %}
+          <button class="btn btn-danger" onclick="deleteFile('{{ selected_file }}')">Delete</button>
+        </div>
+      </div>
+
+      {% if file_type == 'duplicate' %}
+      <iframe id="duplicate-frame" srcdoc="{{ selected_content|e }}" class="duplicate-iframe"></iframe>
+      {% else %}
+      <div class="transaction-list">
+        {% for txn in transactions %}
+        <div class="transaction-item" data-index="{{ loop.index0 }}">
+          <div class="txn-header">
+            <span class="txn-date">{{ txn.date }}</span>
+            <span class="txn-payee">{{ txn.payee }}</span>
+            <span class="txn-amount {{ 'positive' if txn.amount > 0 else 'negative' }}">
+              {{ "{:,.2f}".format(txn.amount) }} {{ txn.currency }}
+            </span>
+          </div>
+          <div class="txn-details">
+            <span class="txn-account">{{ txn.account }}</span>
+            {% if txn.narration %}
+            <span class="txn-narration">{{ txn.narration }}</span>
+            {% endif %}
+          </div>
+          <div class="txn-category">
+            <label>Category:</label>
+            <input type="text" value="{{ txn.category }}" class="category-input"
+                   list="categories" data-original="{{ txn.category }}">
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <datalist id="categories">
+        {% for cat in expense_categories %}
+        <option value="{{ cat }}">
+        {% endfor %}
+      </datalist>
+
+      <div class="file-content-raw" style="display: none;">
+        <pre id="raw-content">{{ selected_content }}</pre>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script src="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.js') }}"></script>
+<script>
+  initReviewPage();
+</script>
+{% endblock %}

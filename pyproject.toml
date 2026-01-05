@@ -1,0 +1,61 @@
+[project]
+name = "fava-plaid"
+version = "0.1.0"
+description = "Fava extension for Plaid transaction sync and review"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Will Coleda", email = "will@coleda.com" }
+]
+keywords = ["fava", "beancount", "plaid", "accounting", "finance"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Plugins",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+
+dependencies = [
+    "fava>=1.27",
+    "plaid-python>=29.0.0",
+    "click>=8.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.1",
+]
+
+[project.scripts]
+fava-plaid = "fava_plaid.cli:main"
+
+[project.entry-points."fava.extensions"]
+fava_plaid = "fava_plaid:FavaPlaid"
+
+[project.urls]
+Homepage = "https://github.com/willcoleda/fava-plaid"
+Repository = "https://github.com/willcoleda/fava-plaid"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fava_plaid"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

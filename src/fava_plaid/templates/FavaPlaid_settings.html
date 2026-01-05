@@ -1,0 +1,196 @@
+{% extends 'fava/_layout.html' %}
+{% set page_title = 'Plaid - Settings' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.css') }}">
+
+<div class="plaid-container">
+  <header class="plaid-header">
+    <h1>Settings</h1>
+    <p class="subtitle">Configure Plaid credentials and institutions</p>
+  </header>
+
+  <nav class="plaid-nav">
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='') }}">Dashboard</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}">Sync</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='accounts') }}">Accounts</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}">Review</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='settings') }}" class="active">Settings</a>
+  </nav>
+
+  <div class="settings-page">
+    <!-- Credentials -->
+    <div class="card">
+      <h2>Credentials</h2>
+      <p class="card-description">
+        Plaid credentials are read from environment variables. Configure these variables in your shell or .env file.
+      </p>
+
+      <div class="settings-form">
+        <div class="form-group">
+          <label>Client ID Environment Variable</label>
+          <div class="env-var-display">
+            <code>{{ config.client_id_env }}</code>
+            <span class="status {{ 'ok' if config.client_id else 'error' }}">
+              {{ 'Set' if config.client_id else 'Not set' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Secret Environment Variable</label>
+          <div class="env-var-display">
+            <code>{{ config.secret_env }}</code>
+            <span class="status {{ 'ok' if config.secret else 'error' }}">
+              {{ 'Set' if config.secret else 'Not set' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Environment</label>
+          <div class="env-var-display">
+            <code>{{ config.environment }}</code>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Configuration Sources -->
+    <div class="card">
+      <h2>Configuration Sources</h2>
+      <p class="card-description">Configuration is loaded from these sources (later sources override earlier):</p>
+
+      <ol class="config-sources">
+        <li class="source default">Default environment variable names</li>
+        {% for source in config_sources %}
+        <li class="source {{ source.type|replace(' ', '-') }}">
+          <span class="source-type">{{ source.type }}</span>
+          <code class="source-path">{{ source.path }}</code>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <!-- Institutions -->
+    <div class="card">
+      <h2>Institutions</h2>
+
+      {% if institutions %}
+      <table class="data-table settings-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Display Name</th>
+            <th>Token Env Var</th>
+            <th>Token Status</th>
+            <th>Accounts</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for name, inst in institutions.items() %}
+          <tr data-institution="{{ name }}">
+            <td><strong>{{ name }}</strong></td>
+            <td>{{ inst.display_name or '-' }}</td>
+            <td><code>{{ inst.access_token_env }}</code></td>
+            <td class="{{ 'ok' if inst.get_access_token() else 'error' }}">
+              {{ 'Set' if inst.get_access_token() else 'Missing' }}
+            </td>
+            <td>{{ inst.accounts|length }} mapped</td>
+            <td>
+              <button class="btn btn-small edit-inst-btn">Edit</button>
+              <button class="btn btn-small btn-danger delete-inst-btn">Delete</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-message">No institutions configured.</p>
+      {% endif %}
+
+      <button class="btn btn-primary" id="add-institution-btn">Add Institution</button>
+    </div>
+
+    <!-- Institution Modal -->
+    <div id="institution-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+        <h3 id="modal-title">Add Institution</h3>
+        <form id="institution-form">
+          <input type="hidden" id="inst-original-name" name="original_name">
+
+          <div class="form-group">
+            <label for="inst-name">Name</label>
+            <input type="text" id="inst-name" name="name" required
+                   placeholder="e.g., ally, chase">
+            <small>Lowercase identifier for this institution</small>
+          </div>
+
+          <div class="form-group">
+            <label for="inst-display-name">Display Name</label>
+            <input type="text" id="inst-display-name" name="display_name"
+                   placeholder="e.g., Ally Bank">
+          </div>
+
+          <div class="form-group">
+            <label for="inst-token-env">Access Token Env Var</label>
+            <input type="text" id="inst-token-env" name="access_token_env"
+                   placeholder="e.g., PLAID_ALLY_TOKEN">
+            <small>Environment variable containing the Plaid access token</small>
+          </div>
+
+          <div class="form-group">
+            <label for="inst-filter">Account Filter</label>
+            <input type="text" id="inst-filter" name="account_filter"
+                   placeholder="e.g., Ally">
+            <small>Filter existing transactions by this pattern for deduplication</small>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- YAML Config Preview -->
+    <div class="card">
+      <h2>Configuration File</h2>
+      <p class="card-description">
+        Current configuration in <code>.fava-plaid/config.yaml</code>:
+      </p>
+      <pre class="config-preview">{{ yaml_config }}</pre>
+    </div>
+
+    <!-- Help -->
+    <div class="card">
+      <h2>Help</h2>
+      <h3>Setting up Plaid</h3>
+      <ol>
+        <li>Sign up for a <a href="https://dashboard.plaid.com/signup" target="_blank">Plaid account</a></li>
+        <li>Get your Client ID and Secret from the Plaid dashboard</li>
+        <li>Set environment variables:
+          <pre>export PLAID_CLIENT_ID=your_client_id
+export PLAID_SECRET=your_secret</pre>
+        </li>
+        <li>Use the <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a> page to connect bank accounts</li>
+        <li>Save the access token in an environment variable (e.g., <code>PLAID_ALLY_TOKEN</code>)</li>
+      </ol>
+
+      <h3>Account Metadata</h3>
+      <p>You can also configure account mappings directly in your beancount file:</p>
+      <pre>2020-01-01 open Assets:Bank:Checking USD
+  plaid-item: "ally"
+  plaid-account-id: "abc123def456"</pre>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.js') }}"></script>
+<script>
+  initSettingsPage();
+</script>
+{% endblock %}

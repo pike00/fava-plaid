@@ -1,0 +1,128 @@
+{% extends 'fava/_layout.html' %}
+{% set page_title = 'Plaid - Accounts' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.css') }}">
+
+<div class="plaid-container">
+  <header class="plaid-header">
+    <h1>Account Mappings</h1>
+    <p class="subtitle">Map Plaid accounts to Beancount accounts</p>
+  </header>
+
+  <nav class="plaid-nav">
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='') }}">Dashboard</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}">Sync</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='accounts') }}" class="active">Accounts</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}">Review</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='settings') }}">Settings</a>
+  </nav>
+
+  <div class="accounts-page">
+    {% for inst_name, inst_data in accounts_by_institution.items() %}
+    <div class="card institution-accounts">
+      <h2>{{ inst_data.display_name or inst_name }}</h2>
+
+      {% if inst_data.error %}
+      <div class="error-message">
+        Error loading accounts: {{ inst_data.error }}
+      </div>
+      {% elif inst_data.accounts %}
+      <table class="data-table accounts-table">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Type</th>
+            <th>Balance</th>
+            <th>Beancount Account</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for acc in inst_data.accounts %}
+          <tr data-account-id="{{ acc.account_id }}" data-institution="{{ inst_name }}">
+            <td>
+              <strong>{{ acc.name }}</strong>
+              {% if acc.mask %}<span class="mask">(...{{ acc.mask }})</span>{% endif %}
+              {% if acc.official_name %}
+              <br><small class="official-name">{{ acc.official_name }}</small>
+              {% endif %}
+            </td>
+            <td>{{ acc.type }}{% if acc.subtype %} / {{ acc.subtype }}{% endif %}</td>
+            <td class="balance">
+              {% if acc.balance is not none %}
+              ${{ "{:,.2f}".format(acc.balance) }}
+              {% else %}
+              -
+              {% endif %}
+            </td>
+            <td class="mapping-cell">
+              {% if acc.mapped_to %}
+              <span class="current-mapping">{{ acc.mapped_to }}</span>
+              {% else %}
+              <span class="unmapped">Not mapped</span>
+              {% endif %}
+            </td>
+            <td class="actions-cell">
+              <button class="btn btn-small edit-mapping-btn">
+                {{ 'Edit' if acc.mapped_to else 'Map' }}
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-message">No accounts found for this institution.</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="card">
+      <h2>No Institutions</h2>
+      <p class="empty-message">
+        No institutions configured.
+        <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link one</a>.
+      </p>
+    </div>
+    {% endfor %}
+
+    <!-- Mapping Modal -->
+    <div id="mapping-modal" class="modal" style="display: none;">
+      <div class="modal-content">
+        <h3>Map Account</h3>
+        <form id="mapping-form">
+          <input type="hidden" id="map-institution" name="institution">
+          <input type="hidden" id="map-account-id" name="account_id">
+
+          <div class="form-group">
+            <label>Plaid Account</label>
+            <p id="map-account-name" class="static-value"></p>
+          </div>
+
+          <div class="form-group">
+            <label for="map-beancount">Beancount Account</label>
+            <input type="text" id="map-beancount" name="beancount_account"
+                   placeholder="Assets:Bank:Checking" list="beancount-accounts">
+            <datalist id="beancount-accounts">
+              {% for account in beancount_accounts %}
+              <option value="{{ account }}">
+              {% endfor %}
+            </datalist>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Mapping</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.js') }}"></script>
+<script>
+  initAccountsPage();
+</script>
+{% endblock %}

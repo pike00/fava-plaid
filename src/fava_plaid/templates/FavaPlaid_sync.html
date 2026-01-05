@@ -1,0 +1,135 @@
+{% extends 'fava/_layout.html' %}
+{% set page_title = 'Plaid - Sync' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.css') }}">
+
+<div class="plaid-container">
+  <header class="plaid-header">
+    <h1>Sync Transactions</h1>
+    <p class="subtitle">Download transactions from Plaid and stage for review</p>
+  </header>
+
+  <nav class="plaid-nav">
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='') }}">Dashboard</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='sync') }}" class="active">Sync</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='link') }}">Link</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='accounts') }}">Accounts</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}">Review</a>
+    <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='settings') }}">Settings</a>
+  </nav>
+
+  <div class="sync-page">
+    <!-- Sync Options -->
+    <div class="card">
+      <h2>Sync Options</h2>
+      <form id="sync-form" class="sync-form">
+        <div class="form-group">
+          <label for="institution">Institution</label>
+          <select id="institution" name="institution">
+            <option value="">All institutions</option>
+            {% for name, inst in institutions.items() %}
+            <option value="{{ name }}">{{ inst.display_name or name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="fallback-days">Fallback Days</label>
+          <input type="number" id="fallback-days" name="fallback_days" value="30" min="1" max="365">
+          <small>Days to look back if cursor sync returns no transactions</small>
+        </div>
+
+        <div class="form-group checkbox">
+          <label>
+            <input type="checkbox" id="skip-dedup" name="skip_dedup">
+            Skip deduplication
+          </label>
+          <small>Don't check for duplicates against existing transactions</small>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="sync-btn">
+          Start Sync
+        </button>
+      </form>
+    </div>
+
+    <!-- Sync Progress -->
+    <div class="card" id="sync-progress-card" style="display: none;">
+      <h2>Sync Progress</h2>
+      <div id="sync-progress">
+        <div class="progress-step" id="step-connect">
+          <span class="step-icon">...</span>
+          <span class="step-text">Connecting to Plaid</span>
+        </div>
+        <div class="progress-step" id="step-fetch">
+          <span class="step-icon">...</span>
+          <span class="step-text">Fetching transactions</span>
+        </div>
+        <div class="progress-step" id="step-dedup">
+          <span class="step-icon">...</span>
+          <span class="step-text">Checking for duplicates</span>
+        </div>
+        <div class="progress-step" id="step-parse">
+          <span class="step-icon">...</span>
+          <span class="step-text">Parsing to Beancount</span>
+        </div>
+        <div class="progress-step" id="step-save">
+          <span class="step-icon">...</span>
+          <span class="step-text">Saving staged file</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sync Results -->
+    <div class="card" id="sync-results-card" style="display: none;">
+      <h2>Results</h2>
+      <div id="sync-results"></div>
+    </div>
+
+    <!-- Recent Syncs -->
+    <div class="card">
+      <h2>Recent Syncs</h2>
+      {% if recent_syncs %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Institution</th>
+            <th>Added</th>
+            <th>Duplicates</th>
+            <th>File</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sync in recent_syncs %}
+          <tr>
+            <td>{{ sync.timestamp }}</td>
+            <td>{{ sync.institution }}</td>
+            <td>{{ sync.added }}</td>
+            <td>{{ sync.duplicates }}</td>
+            <td>
+              {% if sync.staged_file %}
+              <a href="{{ url_for('extension_blueprint.extension_report', name='FavaPlaid', report_name='review') }}?file={{ sync.staged_file }}">
+                {{ sync.staged_file }}
+              </a>
+              {% else %}
+              -
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty-message">No recent syncs.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('extension_blueprint.static', name='fava-plaid', filename='fava-plaid.js') }}"></script>
+<script>
+  initSyncPage();
+</script>
+{% endblock %}
