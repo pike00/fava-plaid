@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from flask import jsonify, request
-from fava.core.extensions import FavaExtensionBase
+from fava.ext import FavaExtensionBase
 
 # Note: extension_endpoint decorator is available in fava>=1.27
 
@@ -15,20 +15,20 @@ class FavaPlaid(FavaExtensionBase):
     """Fava extension for Plaid transaction sync and review."""
 
     report_title = "Plaid"
-    has_js_module = True
+    has_js_module = False  # We use static JS files loaded in templates instead
 
     def __init__(self, ledger, config: Optional[str] = None):
         super().__init__(ledger, config)
-        self._config = None
+        self._plaid_config = None
 
     @property
-    def config(self):
-        """Lazy-load configuration from ledger."""
-        if self._config is None:
+    def plaid_config(self):
+        """Lazy-load Plaid configuration from ledger."""
+        if self._plaid_config is None:
             from .config import load_config
 
-            self._config = load_config(self.ledger_dir)
-        return self._config
+            self._plaid_config = load_config(self.ledger_dir)
+        return self._plaid_config
 
     @property
     def ledger_dir(self) -> Path:
@@ -45,7 +45,7 @@ class FavaPlaid(FavaExtensionBase):
             "institutions": self.get_institutions(),
             "sync_status": get_sync_status(self.ledger_dir),
             "pending_reviews": self.get_pending_review_count(),
-            "credentials_configured": self.config.is_configured,
+            "credentials_configured": self.plaid_config.is_configured,
         }
 
     def get_institutions(self) -> list[dict]:
@@ -53,7 +53,7 @@ class FavaPlaid(FavaExtensionBase):
         from .sync import get_institution_status
 
         institutions = []
-        for name, inst in self.config.institutions.items():
+        for name, inst in self.plaid_config.institutions.items():
             status = get_institution_status(self.ledger_dir, name)
             institutions.append(
                 {
@@ -79,13 +79,13 @@ class FavaPlaid(FavaExtensionBase):
         from .client import PlaidClient
 
         accounts = []
-        institutions = [institution] if institution else self.config.institutions.keys()
+        institutions = [institution] if institution else self.plaid_config.institutions.keys()
         for inst_name in institutions:
-            inst = self.config.institutions.get(inst_name)
+            inst = self.plaid_config.institutions.get(inst_name)
             if not inst or not inst.get_access_token():
                 continue
             try:
-                client = PlaidClient(self.config, inst_name)
+                client = PlaidClient(self.plaid_config, inst_name)
                 for acc in client.get_accounts():
                     accounts.append(
                         {
@@ -116,7 +116,7 @@ class FavaPlaid(FavaExtensionBase):
         if institution:
             return {institution: load_duplicate_matches(staged_dir / institution)}
         all_matches = {}
-        for inst in self.config.institutions.keys():
+        for inst in self.plaid_config.institutions.keys():
             matches = load_duplicate_matches(staged_dir / inst)
             if matches:
                 all_matches[inst] = matches
@@ -126,10 +126,10 @@ class FavaPlaid(FavaExtensionBase):
         """Get current settings for UI."""
         return {
             "credentials": {
-                "client_id_env": self.config.client_id_env,
-                "secret_env": self.config.secret_env,
-                "environment": self.config.environment,
-                "is_configured": self.config.is_configured,
+                "client_id_env": self.plaid_config.client_id_env,
+                "secret_env": self.plaid_config.secret_env,
+                "environment": self.plaid_config.environment,
+                "is_configured": self.plaid_config.is_configured,
             },
             "institutions": {
                 name: {
@@ -139,9 +139,9 @@ class FavaPlaid(FavaExtensionBase):
                     "accounts": inst.accounts,
                     "has_token": bool(inst.get_access_token()),
                 }
-                for name, inst in self.config.institutions.items()
+                for name, inst in self.plaid_config.institutions.items()
             },
-            "config_sources": self.config.get_config_sources(),
+            "config_sources": self.plaid_config.get_config_sources(),
         }
 
     # === API Endpoints (called via JavaScript) ===
@@ -161,7 +161,7 @@ class FavaPlaid(FavaExtensionBase):
 
         try:
             result = sync_institution(
-                self.config,
+                self.plaid_config,
                 institution,
                 ledger_dir=self.ledger_dir,
                 fallback_days=fallback_days,
@@ -178,7 +178,7 @@ class FavaPlaid(FavaExtensionBase):
         data = request.get_json()
         institution = data.get("institution")
         try:
-            link_token = create_link_token(self.config, institution)
+            link_token = create_link_token(self.plaid_config, institution)
             return jsonify({"link_token": link_token})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
@@ -194,7 +194,7 @@ class FavaPlaid(FavaExtensionBase):
             return jsonify({"error": "public_token and institution required"}), 400
         try:
             result = exchange_public_token(
-                self.config, public_token, institution, self.ledger_dir
+                self.plaid_config, public_token, institution, self.ledger_dir
             )
             return jsonify({"status": "success", "result": result})
         except Exception as e:
@@ -236,7 +236,7 @@ class FavaPlaid(FavaExtensionBase):
         data = request.get_json()
         try:
             save_config(self.ledger_dir, data)
-            self._config = None  # Clear cached config
+            self._plaid_config = None  # Clear cached config
             return jsonify({"status": "success"})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
@@ -248,7 +248,7 @@ class FavaPlaid(FavaExtensionBase):
         data = request.get_json()
         institution = data.get("institution")
         try:
-            client = PlaidClient(self.config, institution)
+            client = PlaidClient(self.plaid_config, institution)
             accounts = client.get_accounts()
             return jsonify(
                 {
